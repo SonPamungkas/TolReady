@@ -1,0 +1,13 @@
+{
+  "name": "tolready",
+  "version": "1.0.0",
+  "description": "TolReady - Smart Toll Planner & Auto Top-Up Assistant",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "@google-cloud/firestore": "^7.9.0"
+  }
+}
