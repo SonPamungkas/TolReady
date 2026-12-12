@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TolReady — Smart Toll Planner & Auto Top-Up</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <!-- Header -->
+  <header class="bg-gradient-to-r from-blue-700 to-indigo-700 text-white shadow-md">
+    <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
+          🚗 TolReady
+          <span class="text-xs bg-white/20 px-2 py-0.5 rounded-full font-normal">DevFest 2026 Surabaya</span>
+        </h1>
+        <p class="text-xs text-blue-100 mt-0.5">Smart Toll Route Planner & Auto Top-Up Assistant</p>
+      </div>
+      <div id="storageBadge" class="text-xs bg-emerald-500/20 border border-emerald-300/40 px-2.5 py-1 rounded-full">
+        Cloud Run Ready
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Kolom Kiri: Kartu E-Toll & Aturan Auto Top-Up -->
+    <section class="lg:col-span-5 space-y-5">
+      <!-- Visual Kartu E-Toll -->
+      <div class="bg-gradient-to-br from-slate-900 via-blue-900 to-indigo-900 text-white rounded-2xl p-5 shadow-lg">
+        <div class="flex justify-between items-start">
+          <div>
+            <p class="text-xs text-blue-200 uppercase tracking-wider">Kartu E-Toll Aktif</p>
+            <h2 id="cardProviderTitle" class="text-lg font-bold mt-0.5">Mandiri e-Money</h2>
+          </div>
+          <span class="text-xs bg-white/15 px-2.5 py-1 rounded-full">NFC Ready</span>
+        </div>
+
+        <div class="mt-6">
+          <p class="text-xs text-blue-200">Estimasi Saldo Aktif</p>
+          <p id="cardBalanceDisplay" class="text-3xl font-extrabold tracking-tight">Rp 45.000</p>
+        </div>
+
+        <!-- Pending Balance Banner -->
+        <div id="pendingBox" class="hidden mt-4 bg-amber-400/20 border border-amber-300/50 rounded-xl p-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-xs text-amber-200 font-semibold">⏳ Pending Balance (Siap Update)</p>
+              <p id="pendingBalanceDisplay" class="text-lg font-bold text-amber-300">+ Rp 0</p>
+            </div>
+            <button onclick="confirmNfc()" class="bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold px-3 py-2 rounded-lg transition shadow">
+              Tap NFC Sekarang
+            </button>
+          </div>
+          <p class="text-[11px] text-amber-100 mt-1.5">Tempelkan kartu e-toll ke NFC HP sebelum masuk tol untuk memindahkan saldo.</p>
+        </div>
+      </div>
+
+      <!-- Pengaturan Kartu & Auto Top-Up -->
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+        <h3 class="font-bold text-slate-800">⚙️ Pengaturan Kartu & Auto Top-Up</h3>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">Jenis Kartu E-Toll</label>
+          <select id="providerInput" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option>Mandiri e-Money</option>
+            <option>BCA Flazz</option>
+            <option>BRI Brizzi</option>
+            <option>BNI TapCash</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Saldo Saat Ini (Rp)</label>
+            <input id="balanceInput" type="number" step="5000" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Saldo Pengaman (Rp)</label>
+            <input id="bufferInput" type="number" step="5000" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2.5 cursor-pointer pt-1">
+          <input id="autoTopUpToggle" type="checkbox" class="w-4 h-4 accent-blue-600" checked />
+          <span class="text-sm font-medium text-slate-700">Aktifkan Auto Top-Up Otomatis jika saldo kurang</span>
+        </label>
+        <button onclick="saveCardSettings()" class="w-full bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold py-2.5 rounded-xl transition">
+          Simpan Pengaturan Kartu
+        </button>
+      </div>
+    </section>
+
+    <!-- Kolom Kanan: Rencana Perjalanan & Peta -->
+    <section class="lg:col-span-7 space-y-5">
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-bold text-slate-800">🗺️ Rencanakan Perjalanan Tol</h3>
+          <span id="mapModeBadge" class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">Memuat peta...</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Pilih Rute Tol</label>
+            <select id="routeSelect" onchange="onRouteDropdownChange()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Golongan</label>
+            <select id="vehicleSelect" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+              <option value="1">Gol. I (Sedan/MPV)</option>
+              <option value="2">Gol. II (Truk 2 Gandar)</option>
+              <option value="3">Gol. III (Truk 3 Gandar)</option>
+              <option value="4">Gol. IV (Truk 4 Gandar)</option>
+              <option value="5">Gol. V (Truk 5 Gandar)</option>
+            </select>
+          </div>
+        </div>
+
+        <button onclick="calculateRoute()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl shadow transition">
+          🔍 Cek Tarif Tol & Jalankan Auto Top-Up
+        </button>
+
+        <!-- Container Peta -->
+        <div id="mapContainer" class="w-full h-64 bg-slate-100 rounded-xl border border-slate-200 overflow-hidden z-0 relative flex items-center justify-center text-slate-500 text-sm">
+          Memuat peta interaktif...
+        </div>
+
+        <!-- Hasil Kalkulasi -->
+        <div id="resultBox" class="hidden rounded-xl border p-4 space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <p id="resRouteName" class="font-bold text-slate-800"></p>
+              <p id="resGates" class="text-xs text-slate-500"></p>
+            </div>
+            <div class="text-right">
+              <p class="text-xs text-slate-500">Estimasi Tarif Tol</p>
+              <p id="resTariff" class="text-xl font-extrabold text-blue-700"></p>
+            </div>
+          </div>
+
+          <div id="resAlert" class="text-sm rounded-lg p-3"></div>
+
+          <a id="gmapsLink" href="#" target="_blank" rel="noopener"
+             class="block w-full text-center bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl transition">
+            🧭 Mulai Navigasi di Google Maps
+          </a>
+        </div>
+      </div>
+
+      <!-- Riwayat Transaksi -->
+      <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+        <h3 class="font-bold text-slate-800 mb-3">🧾 Riwayat Auto Top-Up & NFC</h3>
+        <div id="historyList" class="space-y-2 text-sm text-slate-600">
+          <p class="text-xs text-slate-400">Belum ada riwayat transaksi.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let googleMap = null;
+    let directionsService = null;
+    let directionsRenderer = null;
+    let leafletMap = null;
+    let leafletLayerGroup = null;
+    let mapEngine = 'none'; // 'google' | 'leaflet'
+    let routesData = [];
+    let currentRoute = null;
+
+    const rp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+
+    function renderState(state) {
+      const c = state.card;
+      document.getElementById('cardProviderTitle').textContent = c.provider;
+      document.getElementById('cardBalanceDisplay').textContent = rp(c.balance);
+      document.getElementById('providerInput').value = c.provider;
+      document.getElementById('balanceInput').value = c.balance;
+      document.getElementById('bufferInput').value = c.safetyBuffer;
+      document.getElementById('autoTopUpToggle').checked = c.autoTopUpEnabled;
+
+      const pendingBox = document.getElementById('pendingBox');
+      if (c.pendingBalance > 0) {
+        pendingBox.classList.remove('hidden');
+        document.getElementById('pendingBalanceDisplay').textContent = '+ ' + rp(c.pendingBalance);
+      } else {
+        pendingBox.classList.add('hidden');
+      }
+
+      const histEl = document.getElementById('historyList');
+      if (!state.history || state.history.length === 0) {
+        histEl.innerHTML = '<p class="text-xs text-slate-400">Belum ada riwayat transaksi.</p>';
+      } else {
+        histEl.innerHTML = state.history.map(h => `
+          <div class="flex justify-between items-center p-2.5 bg-slate-50 rounded-lg border border-slate-100">
+            <div>
+              <p class="font-semibold text-slate-800 text-xs">${h.routeName}</p>
+              <p class="text-[11px] text-slate-400">${h.timestamp} • ${h.status}</p>
+            </div>
+            <span class="font-bold text-xs ${h.type === 'NFC_UPDATE' ? 'text-emerald-600' : 'text-amber-600'}">
+              +${rp(h.topUpAmount)}
+            </span>
+          </div>
+        `).join('');
+      }
+    }
+
+    // Fallback Otomatis ke Peta Interaktif Leaflet (Zero Error)
+    function initLeafletFallback() {
+      if (mapEngine === 'leaflet') return;
+      mapEngine = 'leaflet';
+      document.getElementById('mapModeBadge').textContent = 'Peta Interaktif + Google Maps Link';
+
+      const container = document.getElementById('mapContainer');
+      container.innerHTML = '';
+      leafletMap = L.map('mapContainer').setView([-7.55, 112.7], 8);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(leafletMap);
+      leafletLayerGroup = L.layerGroup().addTo(leafletMap);
+
+      if (currentRoute) drawLeafletRoute(currentRoute);
+    }
+
+    async function drawLeafletRoute(route) {
+      if (!leafletMap || !leafletLayerGroup) return;
+      leafletLayerGroup.clearLayers();
+
+      const o = [route.originCoord.lat, route.originCoord.lng];
+      const d = [route.destCoord.lat, route.destCoord.lng];
+
+      L.marker(o).bindPopup(`<b>Asal:</b> ${route.origin}`).addTo(leafletLayerGroup);
+      L.marker(d).bindPopup(`<b>Tujuan:</b> ${route.destination}`).addTo(leafletLayerGroup);
+
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${o[1]},${o[0]};${d[1]},${d[0]}?overview=full&geometries=geojson`;
+        const resp = await fetch(url);
+        const json = await resp.json();
+        if (json.routes && json.routes[0]) {
+          const coords = json.routes[0].geometry.coordinates.map(pt => [pt[1], pt[0]]);
+          const poly = L.polyline(coords, { color: '#2563eb', weight: 5, opacity: 0.85 }).addTo(leafletLayerGroup);
+          leafletMap.fitBounds(poly.getBounds(), { padding: [30, 30] });
+          return;
+        }
+      } catch (e) {
+        // Fallback garis lurus jika OSRM sibuk
+      }
+      const line = L.polyline([o, d], { color: '#2563eb', weight: 4, dashArray: '8, 8' }).addTo(leafletLayerGroup);
+      leafletMap.fitBounds(line.getBounds(), { padding: [30, 30] });
+    }
+
+    // Inisialisasi Google Maps dengan deteksi otomatis error autentikasi/billing
+    function initMapSystem(apiKey) {
+      if (!apiKey || apiKey === 'ISI_API_KEY_ANDA') {
+        initLeafletFallback();
+        return;
+      }
+
+      // Tangkap error "Sorry! Something went wrong" secara otomatis
+      window.gm_authFailure = () => {
+        console.warn('Google Maps Auth/Billing error terdeteksi. Beralih ke Peta Interaktif.');
+        initLeafletFallback();
+      };
+
+      const fallbackTimer = setTimeout(() => {
+        if (mapEngine === 'none') initLeafletFallback();
+      }, 4500);
+
+      window.onMapsReady = () => {
+        if (mapEngine === 'leaflet') return;
+        clearTimeout(fallbackTimer);
+        mapEngine = 'google';
+        document.getElementById('mapModeBadge').textContent = 'Google Maps Live';
+        googleMap = new google.maps.Map(document.getElementById('mapContainer'), {
+          center: { lat: -7.55, lng: 112.7 },
+          zoom: 8,
+          mapTypeControl: false
+        });
+        directionsService = new google.maps.DirectionsService();
+        directionsRenderer = new google.maps.DirectionsRenderer({ map: googleMap });
+        if (currentRoute) drawRouteOnMap(currentRoute);
+      };
+
+      const script = document.createElement('script');
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&callback=onMapsReady`;
+      script.async = true;
+      script.onerror = () => initLeafletFallback();
+      document.head.appendChild(script);
+    }
+
+    function drawRouteOnMap(route) {
+      currentRoute = route;
+      if (mapEngine === 'google' && directionsService && directionsRenderer) {
+        directionsService.route({
+          origin: route.originCoord,
+          destination: route.destCoord,
+          travelMode: google.maps.TravelMode.DRIVING
+        }, (res, status) => {
+          if (status === 'OK') {
+            directionsRenderer.setDirections(res);
+          } else {
+            // Jika Directions API belum aktif, otomatis pindah ke Leaflet agar rute tetap tampil
+            initLeafletFallback();
+          }
+        });
+      } else if (mapEngine === 'leaflet') {
+        drawLeafletRoute(route);
+      }
+    }
+
+    function onRouteDropdownChange() {
+      const routeId = document.getElementById('routeSelect').value;
+      const found = routesData.find(r => r.id === routeId);
+      if (found) drawRouteOnMap(found);
+    }
+
+    async function loadApp() {
+      const cfg = await (await fetch('/api/config')).json();
+      routesData = cfg.routes;
+      document.getElementById('storageBadge').textContent =
+        cfg.storageMode === 'firestore' ? 'Firestore Connected' : 'Cloud Run Active';
+
+      const sel = document.getElementById('routeSelect');
+      sel.innerHTML = routesData.map(r => `<option value="${r.id}">${r.name} (${r.distanceKm} km)</option>`).join('');
+      currentRoute = routesData[0];
+
+      const state = await (await fetch('/api/state')).json();
+      renderState(state);
+      initMapSystem(cfg.mapsApiKey);
+    }
+
+    async function saveCardSettings() {
+      const payload = {
+        provider: document.getElementById('providerInput').value,
+        balance: Number(document.getElementById('balanceInput').value),
+        safetyBuffer: Number(document.getElementById('bufferInput').value),
+        autoTopUpEnabled: document.getElementById('autoTopUpToggle').checked
+      };
+      const res = await (await fetch('/api/card', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })).json();
+      renderState(res.state);
+      alert('Pengaturan kartu berhasil disimpan!');
+    }
+
+    async function calculateRoute() {
+      const routeId = document.getElementById('routeSelect').value;
+      const vehicleClass = Number(document.getElementById('vehicleSelect').value);
+      const data = await (await fetch('/api/plan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ routeId, vehicleClass })
+      })).json();
+
+      renderState(data.state);
+      drawRouteOnMap(data.route);
+
+      const box = document.getElementById('resultBox');
+      box.classList.remove('hidden');
+      document.getElementById('resRouteName').textContent = `${data.route.name} (${data.route.distanceKm} km • ~${data.route.durationMin} mnt)`;
+      document.getElementById('resGates').textContent = `Ruas: ${data.route.gates}`;
+      document.getElementById('resTariff').textContent = rp(data.estimatedToll);
+      document.getElementById('gmapsLink').href = data.mapsUrl;
+
+      const alertEl = document.getElementById('resAlert');
+      if (data.autoTopUpTriggered) {
+        alertEl.className = 'text-sm rounded-lg p-3 bg-amber-50 border border-amber-200 text-amber-900';
+        alertEl.innerHTML = `⚡ <b>Auto Top-Up Dipicu!</b> Saldo kurang untuk tarif tol + pengaman (${rp(data.totalNeeded)}). Sistem otomatis mengisi <b>${rp(data.topUpAmount)}</b> ke <i>Pending Balance</i>. Klik <b>Tap NFC Sekarang</b> di kartu Anda sebelum berangkat!`;
+      } else if (data.deficit > 0) {
+        alertEl.className = 'text-sm rounded-lg p-3 bg-red-50 border border-red-200 text-red-800';
+        alertEl.innerHTML = `⚠️ Saldo kurang sebesar <b>${rp(data.deficit)}</b>, namun fitur Auto Top-Up sedang nonaktif.`;
+      } else {
+        alertEl.className = 'text-sm rounded-lg p-3 bg-emerald-50 border border-emerald-200 text-emerald-800';
+        alertEl.innerHTML = `✅ <b>Saldo Aman!</b> Saldo Anda cukup untuk perjalanan ini beserta saldo pengaman. Silakan mulai navigasi.`;
+      }
+    }
+
+    async function confirmNfc() {
+      const res = await (await fetch('/api/confirm-nfc', { method: 'POST' })).json();
+      renderState(res.state);
+      alert(`Berhasil! Saldo sebesar ${rp(res.updatedAmount)} telah masuk ke kartu e-toll Anda.`);
+    }
+
+    loadApp();
+  </script>
+</body>
+</html>
